@@ -33,6 +33,12 @@ The project aims to identify the emotional meaning of textual content while reco
 - Web-based user interface.
 - Prediction results and performance analysis.
 
+
+## Model Architecture
+
+![alt text](image.png)
+
+
 ## 📂 Project Structure
 
 ```text
