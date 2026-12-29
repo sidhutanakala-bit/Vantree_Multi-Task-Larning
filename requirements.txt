@@ -1,0 +1,12 @@
+emoji
+Flask
+matplotlib
+numpy
+pandas
+scikit-learn
+tensorflow
+textblob
+transformers
+vaderSentiment
+openpyxl
+torch

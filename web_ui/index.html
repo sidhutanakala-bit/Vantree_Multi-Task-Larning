@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extended VanTreeMTL — Live Analysis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#21262d;
+  --border:#30363d;--text:#e6edf3;--muted:#8b949e;
+  --blue:#58a6ff;--purple:#bc8cff;--green:#3fb950;
+  --orange:#ffa657;--red:#f85149;--cyan:#39c5cf;--yellow:#e3b341;
+  --font:'Segoe UI',system-ui,sans-serif;--mono:'Cascadia Code','Consolas',monospace;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+a{color:var(--blue);text-decoration:none}
+
+.topbar{
+  background:var(--surface);border-bottom:1px solid var(--border);
+  padding:14px 28px;display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+}
+.topbar-left{display:flex;align-items:center;gap:12px}
+.logo{
+  width:32px;height:32px;border-radius:8px;
+  background:linear-gradient(135deg,var(--blue),var(--purple));
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:14px;color:#fff;flex-shrink:0;
+}
+.topbar-title{font-size:15px;font-weight:600}
+.topbar-sub{font-size:11px;color:var(--muted);margin-top:1px}
+.status-dot{
+  display:flex;align-items:center;gap:6px;
+  background:rgba(63,185,80,.12);border:1px solid rgba(63,185,80,.3);
+  color:var(--green);border-radius:20px;padding:5px 12px;
+  font-size:12px;font-family:var(--mono);
+}
+.pulse{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.4s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+.tabs{
+  display:flex;gap:0;border-bottom:1px solid var(--border);
+  padding:0 28px;background:var(--surface);
+}
+.tab{
+  padding:12px 20px;font-size:13px;font-weight:500;color:var(--muted);
+  cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;
+  transition:.15s;
+}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+
+.page{display:none;padding:24px 28px 60px;max-width:1200px;margin:0 auto}
+.page.active{display:block}
+
+.card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:10px;padding:20px;margin-bottom:18px;
+}
+.card-title{font-size:13px;font-weight:600;margin-bottom:14px;color:var(--text)}
+.section-title{
+  font-size:12px;font-weight:600;color:var(--muted);
+  text-transform:uppercase;letter-spacing:1px;
+  margin:24px 0 12px;display:flex;align-items:center;gap:10px;
+}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+
+.tweet-box{
+  width:100%;background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;padding:14px;color:var(--text);
+  font-family:var(--font);font-size:14px;resize:vertical;min-height:90px;
+  outline:none;transition:.2s;
+}
+.tweet-box:focus{border-color:var(--blue)}
+.btn{
+  padding:10px 22px;border-radius:8px;border:none;
+  font-size:13px;font-weight:600;cursor:pointer;transition:.15s;
+  display:inline-flex;align-items:center;gap:7px;
+}
+.btn-primary{background:var(--blue);color:#000}
+.btn-primary:hover{opacity:.85}
+.btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-secondary:hover{background:var(--border)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+
+.results-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+@media(max-width:768px){.results-grid{grid-template-columns:1fr 1fr}}
+.result-card{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;padding:14px;position:relative;overflow:hidden;
+}
+.result-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.result-card.stance::before{background:var(--blue)}
+.result-card.sentiment::before{background:var(--purple)}
+.result-card.emotion::before{background:var(--green)}
+.result-card.sarcasm::before{background:var(--orange)}
+.result-task{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:4px}
+.result-value{font-size:18px;font-weight:700;margin-bottom:3px}
+.result-conf{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.result-card.stance .result-value{color:var(--blue)}
+.result-card.sentiment .result-value{color:var(--purple)}
+.result-card.emotion .result-value{color:var(--green)}
+.result-card.sarcasm .result-value{color:var(--orange)}
+
+.emotion-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.emotion-tag{
+  font-size:11px;padding:3px 9px;border-radius:12px;font-family:var(--mono);
+  background:rgba(63,185,80,.12);border:1px solid rgba(63,185,80,.3);color:var(--green);
+}
+.emoji-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.emoji-chip{
+  font-size:11px;padding:4px 10px;border-radius:6px;
+  background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  font-family:var(--mono);
+}
+
+.score-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px}
+@media(max-width:768px){.score-grid{grid-template-columns:1fr 1fr}}
+.score-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:10px;padding:18px;position:relative;overflow:hidden;
+}
+.score-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.score-card.t1::before{background:var(--blue)}
+.score-card.t2::before{background:var(--purple)}
+.score-card.t3::before{background:var(--green)}
+.score-card.t4::before{background:var(--orange)}
+.score-task{font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin-bottom:5px}
+.score-val{font-size:34px;font-weight:700;font-family:var(--mono);line-height:1}
+.score-card.t1 .score-val{color:var(--blue)}
+.score-card.t2 .score-val{color:var(--purple)}
+.score-card.t3 .score-val{color:var(--green)}
+.score-card.t4 .score-val{color:var(--orange)}
+.score-sub{font-size:11px;color:var(--muted);margin-top:5px}
+.score-badge{
+  display:inline-block;margin-top:7px;padding:2px 8px;border-radius:4px;
+  font-size:10px;font-family:var(--mono);font-weight:600;
+}
+.badge-blue{background:rgba(88,166,255,.15);color:var(--blue)}
+.badge-green{background:rgba(63,185,80,.15);color:var(--green)}
+
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px}
+@media(max-width:768px){.charts-grid{grid-template-columns:1fr}}
+.chart-wrap{position:relative;height:230px}
+
+.table-wrap{overflow-x:auto;margin-top:8px}
+table.data{border-collapse:collapse;width:100%;font-size:12px}
+table.data th{
+  background:var(--surface2);color:var(--muted);padding:9px 14px;
+  text-align:left;font-size:11px;border-bottom:1px solid var(--border);
+}
+table.data td{
+  padding:9px 14px;border-bottom:1px solid rgba(48,54,61,.5);
+  font-family:var(--mono);
+}
+table.data tr:last-child td{border-bottom:none}
+.bar-cell{display:flex;align-items:center;gap:8px}
+.bar-bg{flex:1;height:5px;background:var(--border);border-radius:3px;min-width:60px}
+.bar-fill{height:5px;border-radius:3px}
+
+.history-list{display:flex;flex-direction:column;gap:8px;max-height:400px;overflow-y:auto}
+.history-item{
+  background:var(--surface2);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;cursor:pointer;transition:.15s;
+}
+.history-item:hover{border-color:var(--blue)}
+.history-tweet{font-size:12px;color:var(--text);margin-bottom:5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-tags{display:flex;gap:6px;flex-wrap:wrap}
+.htag{font-size:10px;padding:2px 7px;border-radius:4px;font-family:var(--mono)}
+
+.batch-ta{
+  width:100%;min-height:120px;background:var(--surface2);
+  border:1px solid var(--border);border-radius:8px;
+  padding:12px;color:var(--text);font-size:13px;
+  font-family:var(--font);resize:vertical;outline:none;
+}
+.batch-ta:focus{border-color:var(--blue)}
+.batch-results{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.batch-row{
+  background:var(--surface2);border:1px solid var(--border);
+  border-radius:8px;padding:12px 14px;
+}
+.batch-tweet{font-size:12px;color:var(--muted);margin-bottom:6px}
+.batch-pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:11px;padding:3px 9px;border-radius:12px;font-family:var(--mono)}
+.pill-blue{background:rgba(88,166,255,.12);border:1px solid rgba(88,166,255,.3);color:var(--blue)}
+.pill-purple{background:rgba(188,140,255,.12);border:1px solid rgba(188,140,255,.3);color:var(--purple)}
+.pill-green{background:rgba(63,185,80,.12);border:1px solid rgba(63,185,80,.3);color:var(--green)}
+.pill-orange{background:rgba(255,166,87,.12);border:1px solid rgba(255,166,87,.3);color:var(--orange)}
+.pill-red{background:rgba(248,81,73,.12);border:1px solid rgba(248,81,73,.3);color:var(--red)}
+
+.spinner{
+  display:inline-block;width:16px;height:16px;
+  border:2px solid rgba(255,255,255,.2);border-top-color:currentColor;
+  border-radius:50%;animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.empty-state{
+  text-align:center;padding:48px 24px;color:var(--muted);
+  font-size:13px;
+}
+.empty-icon{font-size:36px;margin-bottom:12px}
+
+.proba-row{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.proba-item{display:grid;grid-template-columns:120px 1fr 48px;align-items:center;gap:8px;font-size:11px}
+.proba-label{color:var(--muted);font-family:var(--mono)}
+.proba-pct{color:var(--text);font-family:var(--mono);text-align:right}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">V</div>
+    <div>
+      <div class="topbar-title">Extended VanTreeMTL</div>
+      <div class="topbar-sub">Stance · Sentiment · Emotion · Sarcasm</div>
+    </div>
+  </div>
+  <div class="status-dot"><div class="pulse"></div><span id="statusLabel">Model Ready</span></div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('analyse', event)">🔍 Live Analysis</div>
+  <div class="tab" onclick="showTab('accuracy', event)">📊 Model Accuracy</div>
+  <div class="tab" onclick="showTab('batch', event)">📋 Batch Analysis</div>
+  <div class="tab" onclick="showTab('history', event)">🕓 History</div>
+</div>
+
+<div id="tab-analyse" class="page active">
+  <div class="card">
+    <div class="card-title">Enter a social media comment to analyse</div>
+    <textarea class="tweet-box" id="tweetInput" placeholder="Type or paste a comment here...&#10;e.g. Oh great, another Monday 🙃 just what we needed 😒"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="analyseBtn" onclick="analyse()">
+        ▶ &nbsp;Analyse Comment
+      </button>
+      <button class="btn btn-secondary" onclick="clearAll()">Clear</button>
+      <button class="btn btn-secondary" onclick="loadDemo()">Load demo comment</button>
+    </div>
+  </div>
+
+  <div id="resultsSection" style="display:none">
+    <div class="section-title">Predictions &amp; Cross-Task Synthesis</div>
+
+    <!-- Cross-Task True Intent Banner -->
+    <div id="trueIntentBanner" class="card" style="margin-top:12px;margin-bottom:14px;border-left:4px solid var(--blue)">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <div style="font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.6px">CROSS-TASK PRAGMATIC SYNTHESIS</div>
+          <div id="ti-headline" style="font-size:15px;font-weight:700;margin-top:3px">—</div>
+        </div>
+        <span id="ti-badge" class="pill pill-blue">Aligned</span>
+      </div>
+      <div id="ti-desc" style="font-size:12px;color:var(--muted);margin-top:6px"></div>
+    </div>
+
+    <!-- Emoji Ablation Comparison Box -->
+    <div id="ablationCard" class="card" style="display:none;margin-bottom:14px;background:var(--surface2)">
+      <div class="card-title" style="margin-bottom:8px">🧪 Emoji Impact Ablation (With Emojis vs. Text-Only)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:12px">
+        <div style="padding:10px;background:var(--surface);border-radius:6px;border:1px solid var(--border)">
+          <div style="color:var(--muted);font-size:10px;margin-bottom:4px">TEXT ONLY (EMOJIS STRIPPED)</div>
+          <div id="abl-text-preview" style="font-style:italic;margin-bottom:6px;color:var(--text)"></div>
+          <div>Sarcasm Prob: <strong id="abl-no-emoji-sar" style="font-family:var(--mono)">—</strong> · Sentiment: <strong id="abl-no-emoji-sent">—</strong></div>
+        </div>
+        <div style="padding:10px;background:var(--surface);border-radius:6px;border:1px solid var(--border)">
+          <div style="color:var(--muted);font-size:10px;margin-bottom:4px">FULL INPUT (WITH EMOJI FEATURES)</div>
+          <div style="margin-bottom:6px;color:var(--blue)">Emoji Shift Impact: <strong id="abl-delta" style="font-family:var(--mono)">—</strong></div>
+          <div>Sarcasm Prob: <strong id="abl-with-emoji-sar" style="font-family:var(--mono)">—</strong> · Sentiment: <strong id="abl-with-emoji-sent">—</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="results-grid">
+      <div class="result-card stance">
+        <div class="result-task">T1 — STANCE</div>
+        <div class="result-value" id="r-stance">—</div>
+        <div class="result-conf" id="r-stance-conf"></div>
+      </div>
+      <div class="result-card sentiment">
+        <div class="result-task">T2 — LITERAL SENTIMENT</div>
+        <div class="result-value" id="r-sentiment">—</div>
+        <div class="result-conf" id="r-sentiment-conf"></div>
+      </div>
+      <div class="result-card emotion">
+        <div class="result-task">T3 — EMOTIONS DETECTED</div>
+        <div id="r-emotion-tags" class="emotion-tags"></div>
+      </div>
+      <div class="result-card sarcasm">
+        <div class="result-task">T4 — SARCASM</div>
+        <div class="result-value" id="r-sarcasm">—</div>
+        <div class="result-conf" id="r-sarcasm-conf"></div>
+      </div>
+    </div>
+
+    <div class="section-title" style="margin-top:20px">Detailed Breakdown</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px">
+
+      <div class="card" style="margin:0">
+        <div class="card-title">Stance probabilities</div>
+        <div class="proba-row" id="stance-dist"></div>
+      </div>
+
+      <div class="card" style="margin:0">
+        <div class="card-title">All emotion scores</div>
+        <div class="proba-row" id="emotion-dist"></div>
+      </div>
+
+      <div class="card" style="margin:0">
+        <div class="card-title">Emoji signals</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:8px">
+          Sarcasm signal: <span id="emoji-sar-score" style="color:var(--orange);font-family:var(--mono)">—</span>
+        </div>
+        <div class="proba-row" id="emoji-dist"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="emptyState" class="empty-state">
+    <div class="empty-icon">💬</div>
+    Type a comment above and click Analyse to see all 4 predictions, True Intent synthesis, and Emoji Impact ablation
+  </div>
+</div>
+
+<div id="tab-accuracy" class="page">
+  <div class="score-grid" id="scoreCards">
+    <div class="score-card t1">
+      <div class="score-task">STANCE (5-class)</div>
+      <div class="score-val" id="sc-stance">—</div>
+      <div class="score-sub">F1-Micro</div>
+      <div class="score-badge badge-blue">λ₁ = 0.30</div>
+    </div>
+    <div class="score-card t2">
+      <div class="score-task">SENTIMENT (5-class)</div>
+      <div class="score-val" id="sc-sentiment">—</div>
+      <div class="score-sub">F1-Micro</div>
+      <div class="score-badge badge-blue">λ₂ = 0.20</div>
+    </div>
+    <div class="score-card t3">
+      <div class="score-task">EMOTION (11-label)</div>
+      <div class="score-val" id="sc-emotion">—</div>
+      <div class="score-sub">F1-Micro · Jaccard: <span id="sc-jaccard">—</span></div>
+      <div class="score-badge badge-green">Focal Loss · λ₃=0.35</div>
+    </div>
+    <div class="score-card t4">
+      <div class="score-task">SARCASM (binary)</div>
+      <div class="score-val" id="sc-sarcasm">—</div>
+      <div class="score-sub">F1-Micro</div>
+      <div class="score-badge badge-blue">λ₄ = 0.15</div>
+    </div>
+  </div>
+
+  <div class="charts-grid">
+    <div class="card" style="margin:0">
+      <div class="card-title">F1-Micro Scores per Task</div>
+      <div class="chart-wrap"><canvas id="f1Chart"></canvas></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title">Precision / Recall / F1 Comparison</div>
+      <div class="chart-wrap"><canvas id="prfChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Per-task Accuracy Metrics</div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Task</th><th>Type</th><th>Precision</th><th>Recall</th>
+            <th>F1-Micro</th><th>F1-Macro</th><th>Extra</th><th>λ</th>
+          </tr>
+        </thead>
+        <tbody id="metricsTable"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="tab-batch" class="page">
+  <div class="card">
+    <div class="card-title">Batch Analysis — Paste lines or upload a CSV / TXT file (up to 50 comments)</div>
+    <div style="margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input type="file" id="batchFileInput" accept=".csv,.txt" style="font-size:12px;color:var(--muted)" onchange="handleBatchFile(event)">
+      <span style="font-size:11px;color:var(--muted)">CSV files automatically read the 'tweet' / 'comment' / 'text' column (or first column).</span>
+    </div>
+    <textarea class="batch-ta" id="batchInput" placeholder="Enter one comment per line:&#10;Oh great, another Monday 🙃&#10;I love this project! 🎉&#10;Best decision ever, totally not regretting this 😒"></textarea>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="batchBtn" onclick="runBatch()">▶ &nbsp;Analyse All</button>
+      <button class="btn btn-secondary" id="exportCsvBtn" style="display:none" onclick="exportBatchCSV()">⬇ &nbsp;Download CSV Report</button>
+      <button class="btn btn-secondary" onclick="clearBatch()">Clear</button>
+    </div>
+  </div>
+  <div id="batchResults"></div>
+</div>
+
+<div id="tab-history" class="page">
+  <div class="section-title">Analysis History (this session)</div>
+  <div id="historyList">
+    <div class="empty-state"><div class="empty-icon">🕓</div>No analyses yet</div>
+  </div>
+</div>
+
+<script>
+Chart.defaults.color = '#8b949e';
+Chart.defaults.font.family = "'Cascadia Code','Consolas',monospace";
+Chart.defaults.font.size = 10;
+const GRID = 'rgba(48,54,61,.6)';
+
+const DEMOS = [
+  "Oh great, another Monday 🙃 just what we needed 😒",
+  "I am so grateful for the vaccine! 🎉❤️ Fully support it.",
+  "This policy is absolutely terrible and must be stopped 😡🤬",
+  "Feeling really anxious about the results 😨",
+  "Best decision ever, totally not regretting this 😒",
+  "Climate change is real and we need to act now! 🌍",
+];
+let demoIdx = 0;
+let sessionHistory = [];
+let f1ChartInst = null;
+let prfChartInst = null;
+
+function showTab(name, e) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  if (e && e.target) e.target.classList.add('active');
+  if (name === 'accuracy') loadAccuracy();
+}
+
+function loadDemo() {
+  document.getElementById('tweetInput').value = DEMOS[demoIdx % DEMOS.length];
+  demoIdx++;
+}
+
+function clearAll() {
+  document.getElementById('tweetInput').value = '';
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('emptyState').style.display = 'block';
+}
+
+function clearBatch() {
+  document.getElementById('batchInput').value = '';
+  document.getElementById('batchFileInput').value = '';
+  document.getElementById('batchResults').innerHTML = '';
+  document.getElementById('exportCsvBtn').style.display = 'none';
+  window.lastBatchData = [];
+}
+
+async function analyse() {
+  const tweet = document.getElementById('tweetInput').value.trim();
+  if (!tweet) return;
+  const btn = document.getElementById('analyseBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Analysing...';
+  document.getElementById('statusLabel').textContent = 'Analysing...';
+
+  try {
+    const res = await fetch('/api/analyse', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({tweet})
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    renderResult(data);
+    sessionHistory.unshift(data);
+    renderHistory();
+    document.getElementById('statusLabel').textContent = 'Model Ready';
+  } catch(e) {
+    alert('Error: ' + e.message);
+    document.getElementById('statusLabel').textContent = 'Error';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '▶ &nbsp;Analyse Comment';
+  }
+}
+
+function renderResult(data) {
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('resultsSection').style.display = 'block';
+
+  // 1. Render Cross-Task True Intent
+  const ti = data.true_intent || {};
+  const tiBanner = document.getElementById('trueIntentBanner');
+  const tiBadge = document.getElementById('ti-badge');
+  document.getElementById('ti-headline').textContent = `True Intent: ${ti.true_sentiment || data.sentiment} · Stance: ${ti.true_stance || data.stance}`;
+  document.getElementById('ti-desc').textContent = ti.explanation || '';
+  if (ti.inverted) {
+    tiBanner.style.borderLeftColor = 'var(--orange)';
+    tiBadge.className = 'pill pill-orange';
+    tiBadge.textContent = '⚠ Sarcastic Inversion';
+  } else {
+    tiBanner.style.borderLeftColor = 'var(--green)';
+    tiBadge.className = 'pill pill-green';
+    tiBadge.textContent = '✓ Pragmatically Aligned';
+  }
+
+  // 2. Render Emoji Ablation Comparison
+  const abl = data.ablation || {};
+  const ablCard = document.getElementById('ablationCard');
+  if (abl.has_emojis) {
+    ablCard.style.display = 'block';
+    document.getElementById('abl-text-preview').textContent = `"${abl.stripped_tweet}"`;
+    document.getElementById('abl-no-emoji-sar').textContent = `${(abl.no_emoji_sarcasm_prob*100).toFixed(1)}% (${abl.no_emoji_sarcasm})`;
+    document.getElementById('abl-no-emoji-sent').textContent = abl.no_emoji_sentiment;
+    const fullSarProb = data.sarcasm_prob != null ? data.sarcasm_prob : (data.sarcasm === 'Sarcastic' ? data.sarcasm_conf : 1 - data.sarcasm_conf);
+    document.getElementById('abl-with-emoji-sar').textContent = `${(fullSarProb*100).toFixed(1)}% (${data.sarcasm})`;
+    document.getElementById('abl-with-emoji-sent').textContent = data.sentiment;
+    const sign = abl.sarcasm_delta >= 0 ? '+' : '';
+    document.getElementById('abl-delta').textContent = `${sign}${(abl.sarcasm_delta*100).toFixed(1)}% sarcasm shift`;
+  } else {
+    ablCard.style.display = 'none';
+  }
+
+  // 3. Render 4 Task Cards
+  document.getElementById('r-stance').textContent = data.stance || '—';
+  document.getElementById('r-stance-conf').textContent = `conf=${(data.stance_conf*100).toFixed(1)}%`;
+
+  document.getElementById('r-sentiment').textContent = data.sentiment || '—';
+  document.getElementById('r-sentiment-conf').textContent = `conf=${(data.sentiment_conf*100).toFixed(1)}%`;
+
+  document.getElementById('r-sarcasm').textContent = data.sarcasm || '—';
+  document.getElementById('r-sarcasm-conf').textContent = `conf=${(data.sarcasm_conf*100).toFixed(1)}%`;
+
+  const emoTags = document.getElementById('r-emotion-tags');
+  const detected = data.detected_emotions || {};
+  const keys = Object.keys(detected);
+  emoTags.innerHTML = keys.length
+    ? keys.map(e => `<span class="emotion-tag">${e} ${(detected[e]*100).toFixed(0)}%</span>`).join('')
+    : '<span style="font-size:12px;color:var(--muted)">none detected</span>';
+
+  const stDist = document.getElementById('stance-dist');
+  stDist.innerHTML = Object.entries(data.stance_dist||{}).map(([k,v]) =>
+    `<div class="proba-item">
+      <span class="proba-label">${k}</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${v*100}%;background:var(--blue)"></div></div>
+      <span class="proba-pct">${(v*100).toFixed(1)}%</span>
+    </div>`).join('');
+
+  const emoDist = document.getElementById('emotion-dist');
+  const allEmo = data.all_emotion_scores || {};
+  emoDist.innerHTML = Object.entries(allEmo).sort((a,b)=>b[1]-a[1]).map(([k,v]) => {
+    const c = v >= 0.35 ? 'var(--green)' : v >= 0.2 ? 'var(--yellow)' : 'var(--muted)';
+    return `<div class="proba-item">
+      <span class="proba-label">${k}</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${v*100}%;background:${c}"></div></div>
+      <span class="proba-pct" style="color:${c}">${(v*100).toFixed(1)}%</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('emoji-sar-score').textContent =
+    (data.emoji_sarcasm_signal*100).toFixed(1)+'%';
+
+  const emojiDist = document.getElementById('emoji-dist');
+  const emojiMap = data.emoji_emotion_dist || {};
+  emojiDist.innerHTML = Object.entries(emojiMap).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(([k,v]) =>
+    `<div class="proba-item">
+      <span class="proba-label">${k}</span>
+      <div class="bar-bg"><div class="bar-fill" style="width:${v*100}%;background:var(--orange)"></div></div>
+      <span class="proba-pct">${(v*100).toFixed(1)}%</span>
+    </div>`).join('') || '<span style="font-size:11px;color:var(--muted)">No emojis detected</span>';
+}
+
+async function loadAccuracy() {
+  try {
+    const res = await fetch('/api/results');
+    const data = await res.json();
+    if (data.error) return;
+
+    const fmt = v => v != null ? (v*100).toFixed(1)+'%' : '—';
+
+    document.getElementById('sc-stance').textContent = fmt(data.stance?.F1_mic);
+    document.getElementById('sc-sentiment').textContent = fmt(data.sentiment?.F1_mic);
+    document.getElementById('sc-emotion').textContent = fmt(data.emotion?.F1_mic);
+    document.getElementById('sc-jaccard').textContent = fmt(data.emotion?.Jaccard);
+    document.getElementById('sc-sarcasm').textContent = fmt(data.sarcasm?.F1_mic);
+
+    const tasks = ['stance','sentiment','emotion','sarcasm'];
+    const labels = ['Stance','Sentiment','Emotion','Sarcasm'];
+    const colors = ['rgba(88,166,255,.7)','rgba(188,140,255,.7)','rgba(63,185,80,.7)','rgba(255,166,87,.7)'];
+    const borders = ['#58a6ff','#bc8cff','#3fb950','#ffa657'];
+
+    if (f1ChartInst) f1ChartInst.destroy();
+    f1ChartInst = new Chart(document.getElementById('f1Chart'), {
+      type:'bar',
+      data:{
+        labels,
+        datasets:[{
+          data: tasks.map(t => (data[t]?.F1_mic||0)*100),
+          backgroundColor: colors, borderColor: borders,
+          borderWidth:1, borderRadius:4
+        }]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` F1: ${c.parsed.y.toFixed(2)}%`}}},
+        scales:{
+          x:{grid:{display:false}},
+          y:{grid:{color:GRID},min:0,max:105,ticks:{callback:v=>v+'%'}}
+        }
+      }
+    });
+
+    if (prfChartInst) prfChartInst.destroy();
+    prfChartInst = new Chart(document.getElementById('prfChart'), {
+      type:'bar',
+      data:{
+        labels,
+        datasets:[
+          {label:'Precision',data:tasks.map(t=>(data[t]?.P_mic||0)*100),backgroundColor:'rgba(57,197,207,.6)',borderColor:'#39c5cf',borderWidth:1,borderRadius:3},
+          {label:'Recall',   data:tasks.map(t=>(data[t]?.R_mic||0)*100),backgroundColor:'rgba(227,179,65,.6)',borderColor:'#e3b341',borderWidth:1,borderRadius:3},
+          {label:'F1',       data:tasks.map(t=>(data[t]?.F1_mic||0)*100),backgroundColor:'rgba(88,166,255,.6)',borderColor:'#58a6ff',borderWidth:1,borderRadius:3},
+        ]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{labels:{boxWidth:10}}},
+        scales:{
+          x:{grid:{display:false}},
+          y:{grid:{color:GRID},min:0,max:110,ticks:{callback:v=>v+'%'}}
+        }
+      }
+    });
+
+    const tbody = document.getElementById('metricsTable');
+    const taskInfo = [
+      {key:'stance',   name:'Stance Detection',  type:'5-class', extra:'—'},
+      {key:'sentiment',name:'Sentiment Analysis', type:'5-class', extra:'—'},
+      {key:'emotion',  name:'Emotion Detection',  type:'11-label', extra:`Jaccard: ${fmt(data.emotion?.Jaccard)}`},
+      {key:'sarcasm',  name:'Sarcasm Detection',  type:'Binary', extra:'—'},
+    ];
+    const lambdas = {stance:'0.30',sentiment:'0.20',emotion:'0.35',sarcasm:'0.15'};
+    tbody.innerHTML = taskInfo.map(t => {
+      const d = data[t.key] || {};
+      return `<tr>
+        <td>${t.name}</td>
+        <td style="color:var(--muted)">${t.type}</td>
+        <td>${fmt(d.P_mic)}</td>
+        <td>${fmt(d.R_mic)}</td>
+        <td style="color:var(--blue);font-weight:600">${fmt(d.F1_mic)}</td>
+        <td>${fmt(d.F1_mac)}</td>
+        <td style="color:var(--muted)">${t.extra}</td>
+        <td style="color:var(--muted)">${lambdas[t.key]}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) {}
+}
+
+async function runBatch() {
+  const text = document.getElementById('batchInput').value.trim();
+  if (!text) return;
+  const tweets = text.split('\n').map(t=>t.trim()).filter(t=>t.length>0);
+  if (!tweets.length) return;
+  const btn = document.getElementById('batchBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Analysing...';
+
+  try {
+    const res = await fetch('/api/batch', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({tweets})
+    });
+    const data = await res.json();
+    window.lastBatchData = data;
+    document.getElementById('exportCsvBtn').style.display = 'inline-flex';
+
+    const container = document.getElementById('batchResults');
+    container.innerHTML = `<div class="batch-results">${data.map(d => {
+      const emos = Object.keys(d.detected_emotions||{});
+      const sarcClass = d.sarcasm==='Sarcastic'?'pill-red':'pill-green';
+      const tiBadge = d.true_intent?.inverted
+        ? `<span class="pill pill-orange">True Intent: ${d.true_intent.true_sentiment}</span>`
+        : '';
+      return `<div class="batch-row">
+        <div class="batch-tweet">${escHtml(d.tweet)}</div>
+        <div class="batch-pills">
+          <span class="pill pill-blue">${d.stance} ${(d.stance_conf*100).toFixed(0)}%</span>
+          <span class="pill pill-purple">${d.sentiment} ${(d.sentiment_conf*100).toFixed(0)}%</span>
+          ${emos.map(e=>`<span class="pill pill-green">${e}</span>`).join('')}
+          <span class="pill ${sarcClass}">${d.sarcasm} ${(d.sarcasm_conf*100).toFixed(0)}%</span>
+          ${tiBadge}
+        </div>
+      </div>`;
+    }).join('')}</div>`;
+  } catch(e) {
+    alert('Batch error: '+e.message);
+  } finally {
+    btn.disabled=false;
+    btn.innerHTML='▶ &nbsp;Analyse All';
+  }
+}
+
+function handleBatchFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    const lines = evt.target.result.split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length) return;
+    const firstLower = lines[0].toLowerCase();
+    const startIdx = (firstLower.includes('tweet') || firstLower.includes('comment') || firstLower.includes('text')) ? 1 : 0;
+    const extracted = lines.slice(startIdx, startIdx + 50).map(line => {
+      const match = line.match(/^"([^"]+)"/);
+      return match ? match[1] : line.split(',')[0].trim();
+    }).filter(Boolean);
+    document.getElementById('batchInput').value = extracted.join('\n');
+  };
+  reader.readAsText(file);
+}
+
+function exportBatchCSV() {
+  if (!window.lastBatchData || !window.lastBatchData.length) return;
+  const headers = ['Comment', 'Stance', 'Literal_Sentiment', 'Sarcasm', 'Sarcasm_Conf', 'True_Intent', 'Emotions'];
+  const rows = window.lastBatchData.map(d => [
+    `"${String(d.tweet).replace(/"/g, '""')}"`,
+    d.stance,
+    d.sentiment,
+    d.sarcasm,
+    d.sarcasm_conf,
+    `"${(d.true_intent?.true_sentiment || d.sentiment)}"`,
+    `"${Object.keys(d.detected_emotions || {}).join(', ')}"`
+  ].join(','));
+  const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'vantree_mtl_predictions.csv';
+  a.click();
+}
+
+function renderHistory() {
+  const el = document.getElementById('historyList');
+  if (!sessionHistory.length) {
+    el.innerHTML='<div class="empty-state"><div class="empty-icon">🕓</div>No analyses yet</div>';
+    return;
+  }
+  el.innerHTML = `<div class="history-list">${sessionHistory.slice(0,30).map(d => {
+    const emos = Object.keys(d.detected_emotions||{});
+    return `<div class="history-item" onclick="restoreHistory(${sessionHistory.indexOf(d)})">
+      <div class="history-tweet">${escHtml(d.tweet)}</div>
+      <div class="history-tags">
+        <span class="htag pill-blue" style="font-size:10px;padding:2px 6px;border-radius:3px;background:rgba(88,166,255,.12);color:var(--blue)">${d.stance}</span>
+        <span class="htag pill-purple" style="font-size:10px;padding:2px 6px;border-radius:3px;background:rgba(188,140,255,.12);color:var(--purple)">${d.sentiment}</span>
+        ${emos.slice(0,3).map(e=>`<span class="htag" style="font-size:10px;padding:2px 6px;border-radius:3px;background:rgba(63,185,80,.12);color:var(--green)">${e}</span>`).join('')}
+        <span class="htag" style="font-size:10px;padding:2px 6px;border-radius:3px;background:rgba(255,166,87,.12);color:var(--orange)">${d.sarcasm}</span>
+      </div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function restoreHistory(idx) {
+  document.getElementById('tweetInput').value = sessionHistory[idx].tweet;
+  renderResult(sessionHistory[idx]);
+  showTabByName('analyse');
+}
+
+function showTabByName(name) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  document.querySelectorAll('.tab')[0].classList.add('active');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+document.getElementById('tweetInput').addEventListener('keydown', e => {
+  if (e.key==='Enter' && (e.ctrlKey||e.metaKey)) analyse();
+});
+
+loadAccuracy();
+</script>
+</body>
+</html>
